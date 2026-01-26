@@ -9,6 +9,8 @@ function App() {
   return (
     <>
       <div>
+        <div className="bg-blue-500 text-white p-4">Hello Tailwind v4 🚀</div>
+
         <a href="https://vite.dev" target="_blank">
           <img src={viteLogo} className="logo" alt="Vite logo" />
         </a>
@@ -29,7 +31,7 @@ function App() {
         Click on the Vite and React logos to learn more
       </p>
     </>
-  )
+  );
 }
 
 export default App
