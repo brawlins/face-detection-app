@@ -1,9 +1,30 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import * as faceapi from 'face-api.js'
 import './App.css'
 
 function App() {
   const [uploadedImage, setUploadedImage] = useState(null)
   const [isEditMode, setIsEditMode] = useState(false)
+  const [detectedFaces, setDetectedFaces] = useState([])
+  const [modelsLoaded, setModelsLoaded] = useState(false)
+  const [isDetecting, setIsDetecting] = useState(false)
+  const imageRef = useRef(null)
+  const canvasRef = useRef(null)
+
+  // Load face-api models on mount
+  useEffect(() => {
+    const loadModels = async () => {
+      try {
+        // Load SSD MobileNet model - more accurate than tiny face detector
+        await faceapi.nets.ssdMobilenetv1.loadFromUri('/')
+        console.log('SSD MobileNet model loaded successfully')
+        setModelsLoaded(true)
+      } catch (error) {
+        console.error('Error loading models:', error)
+      }
+    }
+    loadModels()
+  }, [])
 
   const handleImageUpload = (event) => {
     const file = event.target.files[0]
@@ -18,7 +39,90 @@ function App() {
 
   const handleClearImage = () => {
     setUploadedImage(null)
+    setDetectedFaces([])
   }
+
+  const handleClearBoxes = () => {
+    setDetectedFaces([])
+    if (canvasRef.current) {
+      const ctx = canvasRef.current.getContext('2d')
+      ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
+    }
+  }
+
+  const handleDetectFaces = async () => {
+    if (!imageRef.current || !modelsLoaded) {
+      console.log('Cannot detect: imageRef:', !!imageRef.current, 'modelsLoaded:', modelsLoaded)
+      return
+    }
+    
+    setIsDetecting(true)
+    try {
+      console.log('Starting face detection with SSD MobileNet...')
+      const detections = await faceapi.detectAllFaces(
+        imageRef.current,
+        new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 })
+      )
+      console.log('Detections found:', detections.length, detections)
+      setDetectedFaces(detections)
+      
+      if (detections.length > 0) {
+        drawFaceBoxes(detections)
+      } else {
+        console.log('No faces detected - try adjusting the image or using a clearer photo')
+      }
+    } catch (error) {
+      console.error('Error detecting faces:', error)
+    } finally {
+      setIsDetecting(false)
+    }
+  }
+
+  const drawFaceBoxes = (detections) => {
+    if (!canvasRef.current || !imageRef.current) {
+      console.log('Cannot draw: canvas or image ref missing')
+      return
+    }
+    
+    const canvas = canvasRef.current
+    const img = imageRef.current
+    const { width, height } = img.getBoundingClientRect()
+    
+    // Set canvas dimensions to match displayed image size
+    canvas.width = width
+    canvas.height = height
+    
+    const ctx = canvas.getContext('2d')
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    
+    console.log('Drawing boxes on canvas:', canvas.width, 'x', canvas.height)
+    
+    // Calculate scale factors
+    const scaleX = width / img.naturalWidth
+    const scaleY = height / img.naturalHeight
+    
+    detections.forEach(detection => {
+      const box = detection.box
+      // Scale the box coordinates to match displayed size
+      ctx.strokeStyle = '#22c55e'
+      ctx.lineWidth = 3
+      ctx.strokeRect(
+        box.x * scaleX, 
+        box.y * scaleY, 
+        box.width * scaleX, 
+        box.height * scaleY
+      )
+      console.log('Drew box:', box)
+    })
+  }
+
+  // Update canvas when image loads or detections change
+  useEffect(() => {
+    if (detectedFaces.length > 0 && imageRef.current && canvasRef.current) {
+      console.log('useEffect: redrawing boxes')
+      drawFaceBoxes(detectedFaces)
+    }
+  }, [detectedFaces])
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 py-12 px-4">
@@ -67,12 +171,27 @@ function App() {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Image Display */}
-              <div className="relative">
+              {/* Image Display with Canvas Overlay */}
+              <div className="relative inline-block w-full">
                 <img
+                  ref={imageRef}
                   src={uploadedImage}
                   alt="Uploaded"
-                  className="w-full h-auto rounded-lg shadow-md"
+                  className="w-full h-auto rounded-lg shadow-md block"
+                  onLoad={() => {
+                    if (canvasRef.current && imageRef.current) {
+                      const { width, height } = imageRef.current.getBoundingClientRect()
+                      canvasRef.current.width = width
+                      canvasRef.current.height = height
+                      canvasRef.current.style.width = `${width}px`
+                      canvasRef.current.style.height = `${height}px`
+                    }
+                  }}
+                />
+                <canvas
+                  ref={canvasRef}
+                  className="absolute top-0 left-0 rounded-lg pointer-events-none"
+                  style={{ zIndex: 10 }}
                 />
               </div>
 
@@ -80,11 +199,23 @@ function App() {
               <div className="flex justify-between items-center">
                 <div className="flex gap-4">
                   {isEditMode && (
-                    <button
-                      className="px-6 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors"
-                    >
-                      Auto Detect Faces
-                    </button>
+                    <>
+                      <button
+                        onClick={handleDetectFaces}
+                        disabled={isDetecting || !modelsLoaded}
+                        className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isDetecting ? 'Detecting...' : 'Auto Detect Faces'}
+                      </button>
+                      {detectedFaces.length > 0 && (
+                        <button
+                          onClick={handleClearBoxes}
+                          className="px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors"
+                        >
+                          Clear Boxes
+                        </button>
+                      )}
+                    </>
                   )}
                   {!isEditMode && (
                     <button
