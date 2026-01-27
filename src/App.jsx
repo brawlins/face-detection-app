@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import * as faceapi from 'face-api.js'
 import './App.css'
 
@@ -13,6 +13,13 @@ function App() {
   const [faceData, setFaceData] = useState({}) // Stores { index: { label: string, box: {...} } }
   const [labelInput, setLabelInput] = useState('')
   const [panelPosition, setPanelPosition] = useState({ top: 0, left: 0 })
+  const [cursorStyle, setCursorStyle] = useState('default')
+  const [tempDragBox, setTempDragBox] = useState(null) // Temporary box position during drag
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const isDraggingRef = useRef(false)
+  const dragOperationRef = useRef(null) // { type: 'move'|'resize', edge: 'n'|'s'|'e'|'w'|'ne'|'nw'|'se'|'sw', startX, startY, originalBox }
+  const tempBoxRef = useRef(null)
+  const panelPosRef = useRef({ top: 0, left: 0 })
   const imageRef = useRef(null)
   const canvasRef = useRef(null)
 
@@ -91,7 +98,70 @@ function App() {
     }
   }
 
-  const handleCanvasClick = (e) => {
+  const getBoxInteractionType = (x, y, box, scaleX, scaleY) => {
+    const scaledX = box.x * scaleX
+    const scaledY = box.y * scaleY
+    const scaledWidth = box.width * scaleX
+    const scaledHeight = box.height * scaleY
+    const handleSize = 10
+    
+    // Check corners first
+    if (x >= scaledX - handleSize && x <= scaledX + handleSize &&
+        y >= scaledY - handleSize && y <= scaledY + handleSize) {
+      return { type: 'resize', edge: 'nw', cursor: 'nw-resize' }
+    }
+    if (x >= scaledX + scaledWidth - handleSize && x <= scaledX + scaledWidth + handleSize &&
+        y >= scaledY - handleSize && y <= scaledY + handleSize) {
+      return { type: 'resize', edge: 'ne', cursor: 'ne-resize' }
+    }
+    if (x >= scaledX - handleSize && x <= scaledX + handleSize &&
+        y >= scaledY + scaledHeight - handleSize && y <= scaledY + scaledHeight + handleSize) {
+      return { type: 'resize', edge: 'sw', cursor: 'sw-resize' }
+    }
+    if (x >= scaledX + scaledWidth - handleSize && x <= scaledX + scaledWidth + handleSize &&
+        y >= scaledY + scaledHeight - handleSize && y <= scaledY + scaledHeight + handleSize) {
+      return { type: 'resize', edge: 'se', cursor: 'se-resize' }
+    }
+    
+    // Check edges
+    if (x >= scaledX - handleSize && x <= scaledX + handleSize &&
+        y >= scaledY && y <= scaledY + scaledHeight) {
+      return { type: 'resize', edge: 'w', cursor: 'ew-resize' }
+    }
+    if (x >= scaledX + scaledWidth - handleSize && x <= scaledX + scaledWidth + handleSize &&
+        y >= scaledY && y <= scaledY + scaledHeight) {
+      return { type: 'resize', edge: 'e', cursor: 'ew-resize' }
+    }
+    if (y >= scaledY - handleSize && y <= scaledY + handleSize &&
+        x >= scaledX && x <= scaledX + scaledWidth) {
+      return { type: 'resize', edge: 'n', cursor: 'ns-resize' }
+    }
+    if (y >= scaledY + scaledHeight - handleSize && y <= scaledY + scaledHeight + handleSize &&
+        x >= scaledX && x <= scaledX + scaledWidth) {
+      return { type: 'resize', edge: 's', cursor: 'ns-resize' }
+    }
+    
+    // Check if inside box (for moving)
+    if (x >= scaledX && x <= scaledX + scaledWidth &&
+        y >= scaledY && y <= scaledY + scaledHeight) {
+      return { type: 'move', cursor: 'move' }
+    }
+    
+    return null
+  }
+
+  const updatePanelPosition = (box, scaleX, scaleY) => {
+    const scaledX = box.x * scaleX
+    const scaledY = box.y * scaleY
+    const scaledWidth = box.width * scaleX
+    
+    setPanelPosition({
+      top: scaledY,
+      left: scaledX + scaledWidth + 10
+    })
+  }
+
+  const handleCanvasMouseDown = (e) => {
     if (!canvasRef.current || !imageRef.current || !isEditMode) return
     
     const canvas = canvasRef.current
@@ -104,26 +174,231 @@ function App() {
     const scaleX = width / img.naturalWidth
     const scaleY = height / img.naturalHeight
     
-    // Check which box was clicked
+    // Check which box was clicked and what type of interaction
     for (let i = 0; i < detectedFaces.length; i++) {
       const box = detectedFaces[i].box
-      const scaledX = box.x * scaleX
-      const scaledY = box.y * scaleY
-      const scaledWidth = box.width * scaleX
-      const scaledHeight = box.height * scaleY
+      const interaction = getBoxInteractionType(x, y, box, scaleX, scaleY)
       
-      if (x >= scaledX && x <= scaledX + scaledWidth &&
-          y >= scaledY && y <= scaledY + scaledHeight) {
+      if (interaction) {
         setSelectedFaceIndex(i)
         setLabelInput(faceData[i]?.label || '')
+        updatePanelPosition(box, scaleX, scaleY)
         
-        // Calculate panel position - place to the right of the box
-        setPanelPosition({
-          top: scaledY,
-          left: scaledX + scaledWidth + 10 // 10px gap from the box
-        })
+        isDraggingRef.current = true
+        dragOperationRef.current = {
+          type: interaction.type,
+          edge: interaction.edge,
+          startX: x,
+          startY: y,
+          originalBox: { 
+            x: box.x, 
+            y: box.y, 
+            width: box.width, 
+            height: box.height 
+          },
+          scaleX,
+          scaleY
+        }
+        
+        // Immediately redraw with selection
+        setTimeout(() => {
+          if (canvasRef.current && imageRef.current) {
+            drawFaceBoxes(detectedFaces, i)
+          }
+        }, 0)
+        
         return
       }
+    }
+  }
+
+  const handleCanvasMouseMove = (e) => {
+    if (!canvasRef.current || !imageRef.current || !isEditMode) return
+    
+    const canvas = canvasRef.current
+    const rect = canvas.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    
+    const img = imageRef.current
+    const { width, height } = img.getBoundingClientRect()
+    const scaleX = width / img.naturalWidth
+    const scaleY = height / img.naturalHeight
+    
+    // Handle dragging
+    if (dragOperationRef.current && selectedFaceIndex !== null && isDraggingRef.current) {
+      const deltaX = x - dragOperationRef.current.startX
+      const deltaY = y - dragOperationRef.current.startY
+      const origBox = dragOperationRef.current.originalBox
+      let newBox = { 
+        x: origBox.x,
+        y: origBox.y,
+        width: origBox.width,
+        height: origBox.height
+      }
+      
+      if (dragOperationRef.current.type === 'move') {
+        newBox.x = origBox.x + deltaX / scaleX
+        newBox.y = origBox.y + deltaY / scaleY
+      } else if (dragOperationRef.current.type === 'resize') {
+        const edge = dragOperationRef.current.edge
+        
+        if (edge.includes('w')) {
+          const newWidth = origBox.width - deltaX / scaleX
+          if (newWidth > 20) {
+            newBox.x = origBox.x + deltaX / scaleX
+            newBox.width = newWidth
+          }
+        }
+        if (edge.includes('e')) {
+          const newWidth = origBox.width + deltaX / scaleX
+          if (newWidth > 20) {
+            newBox.width = newWidth
+          }
+        }
+        if (edge.includes('n')) {
+          const newHeight = origBox.height - deltaY / scaleY
+          if (newHeight > 20) {
+            newBox.y = origBox.y + deltaY / scaleY
+            newBox.height = newHeight
+          }
+        }
+        if (edge.includes('s')) {
+          const newHeight = origBox.height + deltaY / scaleY
+          if (newHeight > 20) {
+            newBox.height = newHeight
+          }
+        }
+      }
+      
+      tempBoxRef.current = newBox
+      
+      // Update panel position in ref (not state) during drag
+      panelPosRef.current = {
+        top: newBox.y * scaleY,
+        left: (newBox.x + newBox.width) * scaleX + 10
+      }
+      
+      // Draw directly to canvas
+      const ctx = canvas.getContext('2d')
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      
+      console.log('Manual draw during drag:', selectedFaceIndex, 'tempBox:', tempBoxRef.current)
+      
+      // Redraw all boxes
+      detectedFaces.forEach((detection, index) => {
+        if (!detection || !detection.box) return
+        
+        const box = (index === selectedFaceIndex && tempBoxRef.current) ? tempBoxRef.current : detection.box
+        const isLabeled = faceData[index]?.label
+        const isSelected = index === selectedFaceIndex
+        
+        const scaledX = box.x * scaleX
+        const scaledY = box.y * scaleY
+        const scaledWidth = box.width * scaleX
+        const scaledHeight = box.height * scaleY
+        
+        // Draw box
+        ctx.strokeStyle = isLabeled ? '#fbbf24' : '#22c55e'
+        ctx.lineWidth = isSelected ? 4 : 3
+        ctx.strokeRect(scaledX, scaledY, scaledWidth, scaledHeight)
+        
+        // Draw resize handles on selected box
+        if (isSelected) {
+          const handleSize = 8
+          ctx.fillStyle = '#ffffff'
+          ctx.strokeStyle = '#3b82f6'
+          ctx.lineWidth = 2
+          
+          const corners = [
+            [scaledX, scaledY],
+            [scaledX + scaledWidth, scaledY],
+            [scaledX, scaledY + scaledHeight],
+            [scaledX + scaledWidth, scaledY + scaledHeight]
+          ]
+          corners.forEach(([cx, cy]) => {
+            ctx.fillRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize)
+            ctx.strokeRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize)
+          })
+          
+          const edges = [
+            [scaledX + scaledWidth / 2, scaledY],
+            [scaledX + scaledWidth / 2, scaledY + scaledHeight],
+            [scaledX, scaledY + scaledHeight / 2],
+            [scaledX + scaledWidth, scaledY + scaledHeight / 2]
+          ]
+          edges.forEach(([ex, ey]) => {
+            ctx.fillRect(ex - handleSize / 2, ey - handleSize / 2, handleSize, handleSize)
+            ctx.strokeRect(ex - handleSize / 2, ey - handleSize / 2, handleSize, handleSize)
+          })
+        }
+        
+        // Draw label
+        if (isLabeled) {
+          const labelText = faceData[index].label
+          ctx.font = 'bold 16px system-ui, sans-serif'
+          const textMetrics = ctx.measureText(labelText)
+          const textWidth = textMetrics.width
+          const padding = 6
+          const labelX = scaledX
+          const labelY = scaledY - 8
+          
+          ctx.fillStyle = '#fbbf24'
+          ctx.fillRect(labelX - padding / 2, labelY - 20, textWidth + padding, 24)
+          ctx.fillStyle = '#000000'
+          ctx.fillText(labelText, labelX, labelY)
+        }
+      })
+      
+      return
+    }
+    
+    // Don't update cursor or do anything else that triggers re-renders during drag
+    if (isDraggingRef.current) {
+      return
+    }
+    
+    // Update cursor based on hover position
+    if (selectedFaceIndex !== null && detectedFaces[selectedFaceIndex]) {
+      const box = detectedFaces[selectedFaceIndex].box
+      const interaction = getBoxInteractionType(x, y, box, scaleX, scaleY)
+      setCursorStyle(interaction ? interaction.cursor : 'default')
+    } else {
+      // Check if hovering over any box
+      for (let i = 0; i < detectedFaces.length; i++) {
+        if (!detectedFaces[i] || !detectedFaces[i].box) continue
+        const box = detectedFaces[i].box
+        const interaction = getBoxInteractionType(x, y, box, scaleX, scaleY)
+        if (interaction) {
+          setCursorStyle('pointer')
+          return
+        }
+      }
+      setCursorStyle('default')
+    }
+  }
+
+  const handleCanvasMouseUp = () => {
+    if (isDraggingRef.current && tempBoxRef.current) {
+      // Only mark as changed if box actually moved
+      const originalBox = dragOperationRef.current?.originalBox
+      if (originalBox && 
+          (Math.abs(tempBoxRef.current.x - originalBox.x) > 0.1 ||
+           Math.abs(tempBoxRef.current.y - originalBox.y) > 0.1 ||
+           Math.abs(tempBoxRef.current.width - originalBox.width) > 0.1 ||
+           Math.abs(tempBoxRef.current.height - originalBox.height) > 0.1)) {
+        setTempDragBox(tempBoxRef.current)
+        setHasUnsavedChanges(true)
+        setPanelPosition(panelPosRef.current)
+      }
+      tempBoxRef.current = null
+    }
+    isDraggingRef.current = false
+    dragOperationRef.current = null
+    
+    // Redraw to show final state
+    if (canvasRef.current && imageRef.current) {
+      setTimeout(() => drawFaceBoxes(detectedFaces), 0)
     }
   }
 
@@ -131,17 +406,33 @@ function App() {
     if (selectedFaceIndex === null) return
     
     const selectedFace = detectedFaces[selectedFaceIndex]
+    const finalBox = tempDragBox || selectedFace.box
+    
+    // Update detectedFaces if box was modified
+    if (tempDragBox) {
+      const newFaces = [...detectedFaces]
+      const currentDetection = newFaces[selectedFaceIndex]
+      newFaces[selectedFaceIndex] = {
+        detection: currentDetection.detection,
+        box: tempDragBox,
+        score: currentDetection.score
+      }
+      setDetectedFaces(newFaces)
+    }
+    
     const newFaceData = { 
       ...faceData, 
       [selectedFaceIndex]: {
         label: labelInput,
-        box: selectedFace.box
+        box: finalBox
       }
     }
     setFaceData(newFaceData)
     localStorage.setItem('faceData', JSON.stringify(newFaceData))
     setSelectedFaceIndex(null)
     setLabelInput('')
+    setTempDragBox(null)
+    setHasUnsavedChanges(false)
   }
 
   const handleDeleteBox = () => {
@@ -197,7 +488,7 @@ function App() {
     }
   }
 
-  const drawFaceBoxes = (detections) => {
+  const drawFaceBoxes = (detections, selectedIndex = selectedFaceIndex) => {
     if (!canvasRef.current || !imageRef.current) {
       console.log('Cannot draw: canvas or image ref missing')
       return
@@ -221,18 +512,56 @@ function App() {
     const scaleY = height / img.naturalHeight
     
     detections.forEach((detection, index) => {
-      const box = detection.box
+      // Use temp drag box if this is the selected box being dragged
+      const box = (index === selectedFaceIndex && tempDragBox) 
+        ? tempDragBox 
+        : detection.box
       const isLabeled = faceData[index]?.label
+      const isSelected = index === selectedFaceIndex
+      
+      const scaledX = box.x * scaleX
+      const scaledY = box.y * scaleY
+      const scaledWidth = box.width * scaleX
+      const scaledHeight = box.height * scaleY
       
       // Scale the box coordinates to match displayed size
       ctx.strokeStyle = isLabeled ? '#fbbf24' : '#22c55e' // gold for labeled, green for unlabeled
-      ctx.lineWidth = 3
-      ctx.strokeRect(
-        box.x * scaleX, 
-        box.y * scaleY, 
-        box.width * scaleX, 
-        box.height * scaleY
-      )
+      ctx.lineWidth = isSelected ? 4 : 3
+      ctx.strokeRect(scaledX, scaledY, scaledWidth, scaledHeight)
+      
+      // Draw resize handles on selected box
+      if (isSelected) {
+        const handleSize = 8
+        ctx.fillStyle = '#ffffff'
+        ctx.strokeStyle = '#3b82f6'
+        ctx.lineWidth = 2
+        
+        // Corner handles
+        const corners = [
+          [scaledX, scaledY], // nw
+          [scaledX + scaledWidth, scaledY], // ne
+          [scaledX, scaledY + scaledHeight], // sw
+          [scaledX + scaledWidth, scaledY + scaledHeight] // se
+        ]
+        
+        corners.forEach(([cx, cy]) => {
+          ctx.fillRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize)
+          ctx.strokeRect(cx - handleSize / 2, cy - handleSize / 2, handleSize, handleSize)
+        })
+        
+        // Edge handles
+        const edges = [
+          [scaledX + scaledWidth / 2, scaledY], // n
+          [scaledX + scaledWidth / 2, scaledY + scaledHeight], // s
+          [scaledX, scaledY + scaledHeight / 2], // w
+          [scaledX + scaledWidth, scaledY + scaledHeight / 2] // e
+        ]
+        
+        edges.forEach(([ex, ey]) => {
+          ctx.fillRect(ex - handleSize / 2, ey - handleSize / 2, handleSize, handleSize)
+          ctx.strokeRect(ex - handleSize / 2, ey - handleSize / 2, handleSize, handleSize)
+        })
+      }
       
       // Draw label if exists
       if (isLabeled) {
@@ -241,8 +570,8 @@ function App() {
         const textMetrics = ctx.measureText(labelText)
         const textWidth = textMetrics.width
         const padding = 6
-        const labelX = box.x * scaleX
-        const labelY = box.y * scaleY - 8
+        const labelX = scaledX
+        const labelY = scaledY - 8
         
         // Draw yellow background
         ctx.fillStyle = '#fbbf24'
@@ -264,11 +593,11 @@ function App() {
 
   // Update canvas when image loads or detections change
   useEffect(() => {
-    if (detectedFaces.length > 0 && imageRef.current && canvasRef.current) {
+    if (detectedFaces.length > 0 && imageRef.current && canvasRef.current && !isDraggingRef.current) {
       console.log('useEffect: redrawing boxes')
       drawFaceBoxes(detectedFaces)
     }
-  }, [detectedFaces, faceData])
+  }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox])
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 py-12 px-4">
@@ -345,9 +674,12 @@ function App() {
                 />
                 <canvas
                   ref={canvasRef}
-                  className={`absolute top-0 left-0 rounded-lg ${isEditMode ? 'cursor-pointer' : 'pointer-events-none'}`}
-                  style={{ zIndex: 10 }}
-                  onClick={handleCanvasClick}
+                  className={`absolute top-0 left-0 rounded-lg ${isEditMode ? '' : 'pointer-events-none'}`}
+                  style={{ zIndex: 10, cursor: isEditMode ? cursorStyle : 'default' }}
+                  onMouseDown={handleCanvasMouseDown}
+                  onMouseMove={handleCanvasMouseMove}
+                  onMouseUp={handleCanvasMouseUp}
+                  onMouseLeave={handleCanvasMouseUp}
                 />
                 
                 {/* Edit Panel - Floating next to selected face */}
@@ -355,13 +687,16 @@ function App() {
                   <div 
                     className="absolute bg-gray-700 border border-gray-600 rounded-lg p-4 space-y-3 shadow-2xl"
                     style={{
-                      top: `${panelPosition.top}px`,
-                      left: `${panelPosition.left}px`,
+                      top: `${isDraggingRef.current ? panelPosRef.current.top : panelPosition.top}px`,
+                      left: `${isDraggingRef.current ? panelPosRef.current.left : panelPosition.left}px`,
                       zIndex: 20,
                       minWidth: '280px'
                     }}
                   >
-                    <h3 className="text-white font-semibold text-lg">Edit Face Label</h3>
+                    <h3 className="text-white font-semibold text-lg">
+                      Edit Face Label
+                      {hasUnsavedChanges && <span className="text-yellow-400 text-sm ml-2">*</span>}
+                    </h3>
                     <div className="space-y-2">
                       <label className="text-gray-300 text-sm block">Person Name</label>
                       <input
@@ -374,6 +709,9 @@ function App() {
                         autoFocus
                       />
                     </div>
+                    {hasUnsavedChanges && (
+                      <p className="text-yellow-400 text-xs">Box position/size modified - click Save to keep changes</p>
+                    )}
                     <div className="flex gap-2">
                       <button
                         onClick={handleSaveLabel}
@@ -391,6 +729,8 @@ function App() {
                         onClick={() => {
                           setSelectedFaceIndex(null)
                           setLabelInput('')
+                          setTempDragBox(null)
+                          setHasUnsavedChanges(false)
                         }}
                         className="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-500 transition-colors font-medium text-sm"
                       >
