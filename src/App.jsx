@@ -17,6 +17,7 @@ function App() {
   const [tempDragBox, setTempDragBox] = useState(null) // Temporary box position during drag
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [hoveredFaceIndex, setHoveredFaceIndex] = useState(null) // For View mode hover
+  const [hoverOpacity, setHoverOpacity] = useState(0) // For fade in/out animation
   const isDraggingRef = useRef(false)
   const dragOperationRef = useRef(null) // { type: 'move'|'resize', edge: 'n'|'s'|'e'|'w'|'ne'|'nw'|'se'|'sw', startX, startY, originalBox }
   const tempBoxRef = useRef(null)
@@ -24,6 +25,7 @@ function App() {
   const animationFrameRef = useRef(null)
   const imageRef = useRef(null)
   const canvasRef = useRef(null)
+  const lastHoveredIndexRef = useRef(null) // Remember last hovered for fade out
 
   // Load face-api models on mount
   useEffect(() => {
@@ -557,17 +559,21 @@ function App() {
     
     // In View mode, only draw the hovered box (or nothing if not hovering)
     if (!isEditMode) {
-      if (hoverIndex !== null) {
+      const displayIndex = hoverIndex !== null ? hoverIndex : lastHoveredIndexRef.current
+      if (displayIndex !== null && hoverOpacity > 0) {
         const scaleX = width / img.naturalWidth
         const scaleY = height / img.naturalHeight
-        const savedBox = faceData[hoverIndex]?.box
-        const label = faceData[hoverIndex]?.label
+        const savedBox = faceData[displayIndex]?.box
+        const label = faceData[displayIndex]?.label
         
         if (savedBox) {
           const scaledX = savedBox.x * scaleX
           const scaledY = savedBox.y * scaleY
           const scaledWidth = savedBox.width * scaleX
           const scaledHeight = savedBox.height * scaleY
+          
+          // Apply opacity for fade effect
+          ctx.globalAlpha = hoverOpacity
           
           // Draw box
           ctx.strokeStyle = '#fbbf24'
@@ -588,6 +594,9 @@ function App() {
             ctx.fillStyle = '#000000'
             ctx.fillText(label, labelX, labelY)
           }
+          
+          // Reset opacity
+          ctx.globalAlpha = 1.0
         }
       }
       return // Don't draw anything else in View mode
@@ -682,7 +691,7 @@ function App() {
     if (detectedFaces.length > 0 && imageRef.current && canvasRef.current && !isDraggingRef.current) {
       drawFaceBoxes(detectedFaces)
     }
-  }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox, hoveredFaceIndex, isEditMode])
+  }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox, hoveredFaceIndex, isEditMode, hoverOpacity])
 
   // Handle ESC key to cancel editing
   useEffect(() => {
@@ -698,6 +707,40 @@ function App() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [selectedFaceIndex])
+
+  // Animate hover opacity
+  useEffect(() => {
+    let animationId
+    const targetOpacity = hoveredFaceIndex !== null ? 1 : 0
+    
+    // Remember which box to draw during fade out
+    if (hoveredFaceIndex !== null) {
+      lastHoveredIndexRef.current = hoveredFaceIndex
+    }
+    
+    const animateOpacity = () => {
+      setHoverOpacity(current => {
+        const diff = targetOpacity - current
+        if (Math.abs(diff) < 0.05) {
+          if (targetOpacity === 0) {
+            lastHoveredIndexRef.current = null // Clear after fade out
+          }
+          return targetOpacity
+        }
+        const newOpacity = current + diff * 0.2
+        
+        // Trigger redraw during animation
+        if (canvasRef.current && imageRef.current && detectedFaces.length > 0) {
+          drawFaceBoxes(detectedFaces)
+        }
+        
+        return newOpacity
+      })
+      animationId = requestAnimationFrame(animateOpacity)
+    }
+    animationId = requestAnimationFrame(animateOpacity)
+    return () => cancelAnimationFrame(animationId)
+  }, [hoveredFaceIndex])
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 py-12 px-4">
