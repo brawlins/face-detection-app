@@ -16,6 +16,7 @@ function App() {
   const [cursorStyle, setCursorStyle] = useState('default')
   const [tempDragBox, setTempDragBox] = useState(null) // Temporary box position during drag
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [hoveredFaceIndex, setHoveredFaceIndex] = useState(null) // For View mode hover
   const isDraggingRef = useRef(false)
   const dragOperationRef = useRef(null) // { type: 'move'|'resize', edge: 'n'|'s'|'e'|'w'|'ne'|'nw'|'se'|'sw', startX, startY, originalBox }
   const tempBoxRef = useRef(null)
@@ -160,6 +161,40 @@ function App() {
       top: scaledY,
       left: scaledX + scaledWidth + 10
     })
+  }
+
+  const handleCanvasHover = (e) => {
+    if (!canvasRef.current || !imageRef.current || isEditMode || detectedFaces.length === 0) return
+    
+    const canvas = canvasRef.current
+    const rect = canvas.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    
+    const img = imageRef.current
+    const { width, height } = img.getBoundingClientRect()
+    const scaleX = width / img.naturalWidth
+    const scaleY = height / img.naturalHeight
+    
+    // Check which box is being hovered
+    let foundIndex = null
+    for (let i = 0; i < detectedFaces.length; i++) {
+      const savedBox = faceData[i]?.box
+      if (!savedBox) continue // Only show saved boxes in View mode
+      
+      const scaledX = savedBox.x * scaleX
+      const scaledY = savedBox.y * scaleY
+      const scaledWidth = savedBox.width * scaleX
+      const scaledHeight = savedBox.height * scaleY
+      
+      if (x >= scaledX && x <= scaledX + scaledWidth &&
+          y >= scaledY && y <= scaledY + scaledHeight) {
+        foundIndex = i
+        break
+      }
+    }
+    
+    setHoveredFaceIndex(foundIndex)
   }
 
   const handleCanvasMouseDown = (e) => {
@@ -503,7 +538,7 @@ function App() {
     }
   }
 
-  const drawFaceBoxes = (detections, selectedIndex = selectedFaceIndex) => {
+  const drawFaceBoxes = (detections, selectedIndex = selectedFaceIndex, hoverIndex = hoveredFaceIndex) => {
     if (!canvasRef.current || !imageRef.current) {
       console.log('Cannot draw: canvas or image ref missing')
       return
@@ -519,6 +554,44 @@ function App() {
     
     const ctx = canvas.getContext('2d')
     ctx.clearRect(0, 0, canvas.width, canvas.height)
+    
+    // In View mode, only draw the hovered box (or nothing if not hovering)
+    if (!isEditMode) {
+      if (hoverIndex !== null) {
+        const scaleX = width / img.naturalWidth
+        const scaleY = height / img.naturalHeight
+        const savedBox = faceData[hoverIndex]?.box
+        const label = faceData[hoverIndex]?.label
+        
+        if (savedBox) {
+          const scaledX = savedBox.x * scaleX
+          const scaledY = savedBox.y * scaleY
+          const scaledWidth = savedBox.width * scaleX
+          const scaledHeight = savedBox.height * scaleY
+          
+          // Draw box
+          ctx.strokeStyle = '#fbbf24'
+          ctx.lineWidth = 3
+          ctx.strokeRect(scaledX, scaledY, scaledWidth, scaledHeight)
+          
+          // Draw label if exists
+          if (label) {
+            ctx.font = 'bold 16px system-ui, sans-serif'
+            const textMetrics = ctx.measureText(label)
+            const textWidth = textMetrics.width
+            const padding = 6
+            const labelX = scaledX
+            const labelY = scaledY - 8
+            
+            ctx.fillStyle = '#fbbf24'
+            ctx.fillRect(labelX - padding / 2, labelY - 20, textWidth + padding, 24)
+            ctx.fillStyle = '#000000'
+            ctx.fillText(label, labelX, labelY)
+          }
+        }
+      }
+      return // Don't draw anything else in View mode
+    }
     
     console.log('Drawing boxes on canvas:', canvas.width, 'x', canvas.height)
     
@@ -609,7 +682,7 @@ function App() {
     if (detectedFaces.length > 0 && imageRef.current && canvasRef.current && !isDraggingRef.current) {
       drawFaceBoxes(detectedFaces)
     }
-  }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox])
+  }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox, hoveredFaceIndex, isEditMode])
 
   // Handle ESC key to cancel editing
   useEffect(() => {
@@ -701,12 +774,18 @@ function App() {
                 />
                 <canvas
                   ref={canvasRef}
-                  className={`absolute top-0 left-0 rounded-lg ${isEditMode ? '' : 'pointer-events-none'}`}
+                  className="absolute top-0 left-0 rounded-lg"
                   style={{ zIndex: 10, cursor: isEditMode ? cursorStyle : 'default' }}
                   onMouseDown={handleCanvasMouseDown}
-                  onMouseMove={handleCanvasMouseMove}
+                  onMouseMove={isEditMode ? handleCanvasMouseMove : handleCanvasHover}
                   onMouseUp={handleCanvasMouseUp}
-                  onMouseLeave={handleCanvasMouseUp}
+                  onMouseLeave={(e) => {
+                    if (isEditMode) {
+                      handleCanvasMouseUp()
+                    } else {
+                      setHoveredFaceIndex(null)
+                    }
+                  }}
                 />
                 
                 {/* Edit Panel - Floating next to selected face */}
