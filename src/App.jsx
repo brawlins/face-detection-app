@@ -3,6 +3,7 @@ import './App.css'
 
 function App() {
   const [uploadedImage, setUploadedImage] = useState(null)
+  const [isEditMode, setIsEditMode] = useState(false)
 
   const handleImageUpload = (event) => {
     const file = event.target.files[0]
@@ -66,6 +67,7 @@ function App() {
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Image Display */}
               <div className="relative">
                 <img
                   src={uploadedImage}
@@ -73,13 +75,56 @@ function App() {
                   className="w-full h-auto rounded-lg shadow-md"
                 />
               </div>
-              <div className="flex justify-center">
-                <button
-                  onClick={handleClearImage}
-                  className="px-6 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-600 transition-colors border border-gray-600"
-                >
-                  Upload Different Image
-                </button>
+
+              {/* Action Buttons and Mode Toggle */}
+              <div className="flex justify-between items-center">
+                <div className="flex gap-4">
+                  {isEditMode && (
+                    <button
+                      className="px-6 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-500 transition-colors"
+                    >
+                      Auto Detect Faces
+                    </button>
+                  )}
+                  {!isEditMode && (
+                    <button
+                      onClick={handleClearImage}
+                      className="px-6 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-600 transition-colors border border-gray-600"
+                    >
+                      Upload Different Image
+                    </button>
+                  )}
+                </div>
+
+                {/* Mode Toggle */}
+                <div className="inline-flex rounded-lg border border-gray-700 overflow-hidden shadow-lg">
+                  <button
+                    onClick={() => setIsEditMode(false)}
+                    className={`px-6 py-2 text-sm font-medium transition-colors ${
+                      !isEditMode 
+                        ? 'text-white' 
+                        : 'text-gray-400 hover:text-gray-300'
+                    }`}
+                    style={{
+                      backgroundColor: !isEditMode ? 'rgb(55, 65, 81)' : 'rgba(17, 24, 39, 0.9)'
+                    }}
+                  >
+                    View
+                  </button>
+                  <button
+                    onClick={() => setIsEditMode(true)}
+                    className={`px-6 py-2 text-sm font-medium transition-colors ${
+                      isEditMode 
+                        ? 'text-white' 
+                        : 'text-gray-400 hover:text-gray-300'
+                    }`}
+                    style={{
+                      backgroundColor: isEditMode ? 'rgb(34, 197, 94)' : 'rgba(17, 24, 39, 0.9)'
+                    }}
+                  >
+                    Edit
+                  </button>
+                </div>
               </div>
             </div>
           )}
