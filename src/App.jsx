@@ -611,6 +611,21 @@ function App() {
     }
   }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox])
 
+  // Handle ESC key to cancel editing
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && selectedFaceIndex !== null) {
+        setSelectedFaceIndex(null)
+        setLabelInput('')
+        setTempDragBox(null)
+        setHasUnsavedChanges(false)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [selectedFaceIndex])
+
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 py-12 px-4">
       <div className="max-w-7xl w-full mx-auto">
