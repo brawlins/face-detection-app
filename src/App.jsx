@@ -876,7 +876,7 @@ function App() {
                         onClick={handleDeleteBox}
                         className="flex-1 px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors font-medium text-sm"
                       >
-                        Clear
+                        Delete
                       </button>
                       <button
                         onClick={() => {
@@ -946,7 +946,7 @@ function App() {
                           onClick={handleClearBoxes}
                           className="px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors"
                         >
-                          Clear All
+                          Delete All
                         </button>
                       )}
                     </>
