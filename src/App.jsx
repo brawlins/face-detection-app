@@ -798,23 +798,26 @@ function App() {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Image Display with Canvas Overlay */}
-              <div className="relative inline-block w-full">
-                <img
-                  ref={imageRef}
-                  src={uploadedImage}
-                  alt="Uploaded"
-                  className="w-full h-auto rounded-lg shadow-md block"
-                  onLoad={() => {
-                    if (canvasRef.current && imageRef.current) {
-                      const { width, height } = imageRef.current.getBoundingClientRect()
-                      canvasRef.current.width = width
-                      canvasRef.current.height = height
-                      canvasRef.current.style.width = `${width}px`
-                      canvasRef.current.style.height = `${height}px`
-                    }
-                  }}
-                />
+              {/* Image Display with Canvas Overlay and Tagged People Panel */}
+              <div className="flex gap-6">
+                {/* Image Container */}
+                <div className="flex-1">
+                  <div className="relative inline-block w-full">
+                    <img
+                      ref={imageRef}
+                      src={uploadedImage}
+                      alt="Uploaded"
+                      className="w-full h-auto rounded-lg shadow-md block"
+                      onLoad={() => {
+                        if (canvasRef.current && imageRef.current) {
+                          const { width, height } = imageRef.current.getBoundingClientRect()
+                          canvasRef.current.width = width
+                          canvasRef.current.height = height
+                          canvasRef.current.style.width = `${width}px`
+                          canvasRef.current.style.height = `${height}px`
+                        }
+                      }}
+                    />
                 <canvas
                   ref={canvasRef}
                   className="absolute top-0 left-0 rounded-lg"
@@ -889,6 +892,41 @@ function App() {
                     </div>
                   </div>
                 )}
+              </div>
+                </div>
+
+                {/* Tagged People Panel */}
+                <div className="w-64 flex-shrink-0">
+                  <div className="bg-gray-700 rounded-lg p-4 border border-gray-600">
+                    <h3 className="text-white font-semibold text-lg mb-4">Tagged People</h3>
+                    {Object.keys(faceData).filter(key => faceData[key]?.label).length === 0 ? (
+                      <p className="text-gray-400 text-sm italic">No tagged people yet</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {Object.keys(faceData)
+                          .filter(key => faceData[key]?.label)
+                          .map(key => {
+                            const index = parseInt(key)
+                            const isHovered = hoveredFaceIndex === index
+                            return (
+                              <li
+                                key={key}
+                                className={`px-3 py-2 rounded-md cursor-pointer transition-colors ${
+                                  isHovered 
+                                    ? 'bg-yellow-500/20 text-yellow-400' 
+                                    : 'bg-gray-600 text-white hover:bg-gray-500'
+                                }`}
+                                onMouseEnter={() => !isEditMode && setHoveredFaceIndex(index)}
+                                onMouseLeave={() => !isEditMode && setHoveredFaceIndex(null)}
+                              >
+                                {faceData[key].label}
+                              </li>
+                            )
+                          })}
+                      </ul>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Action Buttons and Mode Toggle */}
