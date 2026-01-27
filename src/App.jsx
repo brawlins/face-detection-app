@@ -8,6 +8,7 @@ function App() {
   const [detectedFaces, setDetectedFaces] = useState([])
   const [modelsLoaded, setModelsLoaded] = useState(false)
   const [isDetecting, setIsDetecting] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const imageRef = useRef(null)
   const canvasRef = useRef(null)
 
@@ -26,14 +27,41 @@ function App() {
     loadModels()
   }, [])
 
-  const handleImageUpload = (event) => {
-    const file = event.target.files[0]
+  const processImageFile = (file) => {
     if (file && file.type.startsWith('image/')) {
       const reader = new FileReader()
       reader.onload = (e) => {
         setUploadedImage(e.target.result)
       }
       reader.readAsDataURL(file)
+    }
+  }
+
+  const handleImageUpload = (event) => {
+    const file = event.target.files[0]
+    processImageFile(file)
+  }
+
+  const handleDragOver = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(true)
+  }
+
+  const handleDragLeave = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+  }
+
+  const handleDrop = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+    
+    const files = e.dataTransfer.files
+    if (files && files.length > 0) {
+      processImageFile(files[0])
     }
   }
 
@@ -135,7 +163,16 @@ function App() {
         <div className="bg-gray-800 rounded-lg shadow-2xl p-8 border border-gray-700">
           {!uploadedImage ? (
             <div className="space-y-4">
-              <div className="border-2 border-dashed border-gray-600 rounded-lg p-12 text-center hover:border-indigo-400 transition-colors">
+              <div 
+                className={`border-2 border-dashed rounded-lg p-12 text-center transition-colors ${
+                  isDragging 
+                    ? 'border-indigo-500 bg-indigo-500/10' 
+                    : 'border-gray-600 hover:border-indigo-400'
+                }`}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
                 <svg
                   className="mx-auto h-12 w-12 text-gray-500"
                   stroke="currentColor"
