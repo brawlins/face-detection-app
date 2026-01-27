@@ -9,6 +9,10 @@ function App() {
   const [modelsLoaded, setModelsLoaded] = useState(false)
   const [isDetecting, setIsDetecting] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
+  const [selectedFaceIndex, setSelectedFaceIndex] = useState(null)
+  const [faceData, setFaceData] = useState({}) // Stores { index: { label: string, box: {...} } }
+  const [labelInput, setLabelInput] = useState('')
+  const [panelPosition, setPanelPosition] = useState({ top: 0, left: 0 })
   const imageRef = useRef(null)
   const canvasRef = useRef(null)
 
@@ -25,6 +29,12 @@ function App() {
       }
     }
     loadModels()
+    
+    // Load face data from localStorage
+    const savedFaceData = localStorage.getItem('faceData')
+    if (savedFaceData) {
+      setFaceData(JSON.parse(savedFaceData))
+    }
   }, [])
 
   const processImageFile = (file) => {
@@ -72,10 +82,91 @@ function App() {
 
   const handleClearBoxes = () => {
     setDetectedFaces([])
+    setFaceData({})
+    setSelectedFaceIndex(null)
+    localStorage.removeItem('faceData')
     if (canvasRef.current) {
       const ctx = canvasRef.current.getContext('2d')
       ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
     }
+  }
+
+  const handleCanvasClick = (e) => {
+    if (!canvasRef.current || !imageRef.current || !isEditMode) return
+    
+    const canvas = canvasRef.current
+    const rect = canvas.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    
+    const img = imageRef.current
+    const { width, height } = img.getBoundingClientRect()
+    const scaleX = width / img.naturalWidth
+    const scaleY = height / img.naturalHeight
+    
+    // Check which box was clicked
+    for (let i = 0; i < detectedFaces.length; i++) {
+      const box = detectedFaces[i].box
+      const scaledX = box.x * scaleX
+      const scaledY = box.y * scaleY
+      const scaledWidth = box.width * scaleX
+      const scaledHeight = box.height * scaleY
+      
+      if (x >= scaledX && x <= scaledX + scaledWidth &&
+          y >= scaledY && y <= scaledY + scaledHeight) {
+        setSelectedFaceIndex(i)
+        setLabelInput(faceData[i]?.label || '')
+        
+        // Calculate panel position - place to the right of the box
+        setPanelPosition({
+          top: scaledY,
+          left: scaledX + scaledWidth + 10 // 10px gap from the box
+        })
+        return
+      }
+    }
+  }
+
+  const handleSaveLabel = () => {
+    if (selectedFaceIndex === null) return
+    
+    const selectedFace = detectedFaces[selectedFaceIndex]
+    const newFaceData = { 
+      ...faceData, 
+      [selectedFaceIndex]: {
+        label: labelInput,
+        box: selectedFace.box
+      }
+    }
+    setFaceData(newFaceData)
+    localStorage.setItem('faceData', JSON.stringify(newFaceData))
+    setSelectedFaceIndex(null)
+    setLabelInput('')
+  }
+
+  const handleDeleteBox = () => {
+    if (selectedFaceIndex === null) return
+    
+    const newFaces = detectedFaces.filter((_, i) => i !== selectedFaceIndex)
+    const newFaceData = { ...faceData }
+    delete newFaceData[selectedFaceIndex]
+    
+    // Reindex face data
+    const reindexedFaceData = {}
+    Object.keys(newFaceData).forEach(key => {
+      const index = parseInt(key)
+      if (index > selectedFaceIndex) {
+        reindexedFaceData[index - 1] = newFaceData[key]
+      } else if (index < selectedFaceIndex) {
+        reindexedFaceData[index] = newFaceData[key]
+      }
+    })
+    
+    setDetectedFaces(newFaces)
+    setFaceData(reindexedFaceData)
+    localStorage.setItem('faceData', JSON.stringify(reindexedFaceData))
+    setSelectedFaceIndex(null)
+    setLabelInput('')
   }
 
   const handleDetectFaces = async () => {
@@ -129,10 +220,12 @@ function App() {
     const scaleX = width / img.naturalWidth
     const scaleY = height / img.naturalHeight
     
-    detections.forEach(detection => {
+    detections.forEach((detection, index) => {
       const box = detection.box
+      const isLabeled = faceData[index]?.label
+      
       // Scale the box coordinates to match displayed size
-      ctx.strokeStyle = '#22c55e'
+      ctx.strokeStyle = isLabeled ? '#fbbf24' : '#22c55e' // gold for labeled, green for unlabeled
       ctx.lineWidth = 3
       ctx.strokeRect(
         box.x * scaleX, 
@@ -140,6 +233,31 @@ function App() {
         box.width * scaleX, 
         box.height * scaleY
       )
+      
+      // Draw label if exists
+      if (isLabeled) {
+        const labelText = faceData[index].label
+        ctx.font = 'bold 16px system-ui, sans-serif'
+        const textMetrics = ctx.measureText(labelText)
+        const textWidth = textMetrics.width
+        const padding = 6
+        const labelX = box.x * scaleX
+        const labelY = box.y * scaleY - 8
+        
+        // Draw yellow background
+        ctx.fillStyle = '#fbbf24'
+        ctx.fillRect(
+          labelX - padding / 2,
+          labelY - 20,
+          textWidth + padding,
+          24
+        )
+        
+        // Draw black text
+        ctx.fillStyle = '#000000'
+        ctx.fillText(labelText, labelX, labelY)
+      }
+      
       console.log('Drew box:', box)
     })
   }
@@ -150,7 +268,7 @@ function App() {
       console.log('useEffect: redrawing boxes')
       drawFaceBoxes(detectedFaces)
     }
-  }, [detectedFaces])
+  }, [detectedFaces, faceData])
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 py-12 px-4">
@@ -227,9 +345,60 @@ function App() {
                 />
                 <canvas
                   ref={canvasRef}
-                  className="absolute top-0 left-0 rounded-lg pointer-events-none"
+                  className={`absolute top-0 left-0 rounded-lg ${isEditMode ? 'cursor-pointer' : 'pointer-events-none'}`}
                   style={{ zIndex: 10 }}
+                  onClick={handleCanvasClick}
                 />
+                
+                {/* Edit Panel - Floating next to selected face */}
+                {selectedFaceIndex !== null && isEditMode && (
+                  <div 
+                    className="absolute bg-gray-700 border border-gray-600 rounded-lg p-4 space-y-3 shadow-2xl"
+                    style={{
+                      top: `${panelPosition.top}px`,
+                      left: `${panelPosition.left}px`,
+                      zIndex: 20,
+                      minWidth: '280px'
+                    }}
+                  >
+                    <h3 className="text-white font-semibold text-lg">Edit Face Label</h3>
+                    <div className="space-y-2">
+                      <label className="text-gray-300 text-sm block">Person Name</label>
+                      <input
+                        type="text"
+                        value={labelInput}
+                        onChange={(e) => setLabelInput(e.target.value)}
+                        placeholder="Enter name..."
+                        className="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-md text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        onKeyPress={(e) => e.key === 'Enter' && handleSaveLabel()}
+                        autoFocus
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleSaveLabel}
+                        className="flex-1 px-3 py-2 bg-green-600 text-white rounded-md hover:bg-green-500 transition-colors font-medium text-sm"
+                      >
+                        Save
+                      </button>
+                      <button
+                        onClick={handleDeleteBox}
+                        className="flex-1 px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors font-medium text-sm"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedFaceIndex(null)
+                          setLabelInput('')
+                        }}
+                        className="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-500 transition-colors font-medium text-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Action Buttons and Mode Toggle */}
@@ -249,7 +418,7 @@ function App() {
                           onClick={handleClearBoxes}
                           className="px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors"
                         >
-                          Clear Boxes
+                          Clear All
                         </button>
                       )}
                     </>
