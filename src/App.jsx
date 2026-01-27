@@ -20,6 +20,7 @@ function App() {
   const dragOperationRef = useRef(null) // { type: 'move'|'resize', edge: 'n'|'s'|'e'|'w'|'ne'|'nw'|'se'|'sw', startX, startY, originalBox }
   const tempBoxRef = useRef(null)
   const panelPosRef = useRef({ top: 0, left: 0 })
+  const animationFrameRef = useRef(null)
   const imageRef = useRef(null)
   const canvasRef = useRef(null)
 
@@ -176,7 +177,8 @@ function App() {
     
     // Check which box was clicked and what type of interaction
     for (let i = 0; i < detectedFaces.length; i++) {
-      const box = detectedFaces[i].box
+      // Use tempDragBox if it exists and we're on the selected face, otherwise use the detected box
+      const box = (i === selectedFaceIndex && tempDragBox) ? tempDragBox : detectedFaces[i].box
       const interaction = getBoxInteractionType(x, y, box, scaleX, scaleY)
       
       if (interaction) {
@@ -184,7 +186,6 @@ function App() {
         setLabelInput(faceData[i]?.label || '')
         updatePanelPosition(box, scaleX, scaleY)
         
-        isDraggingRef.current = true
         dragOperationRef.current = {
           type: interaction.type,
           edge: interaction.edge,
@@ -199,13 +200,6 @@ function App() {
           scaleX,
           scaleY
         }
-        
-        // Immediately redraw with selection
-        setTimeout(() => {
-          if (canvasRef.current && imageRef.current) {
-            drawFaceBoxes(detectedFaces, i)
-          }
-        }, 0)
         
         return
       }
@@ -226,7 +220,12 @@ function App() {
     const scaleY = height / img.naturalHeight
     
     // Handle dragging
-    if (dragOperationRef.current && selectedFaceIndex !== null && isDraggingRef.current) {
+    if (dragOperationRef.current && selectedFaceIndex !== null) {
+      // Set dragging flag on first move
+      if (!isDraggingRef.current) {
+        isDraggingRef.current = true
+      }
+      
       const deltaX = x - dragOperationRef.current.startX
       const deltaY = y - dragOperationRef.current.startY
       const origBox = dragOperationRef.current.originalBox
@@ -279,14 +278,20 @@ function App() {
         left: (newBox.x + newBox.width) * scaleX + 10
       }
       
-      // Draw directly to canvas
-      const ctx = canvas.getContext('2d')
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      // Throttle canvas drawing with requestAnimationFrame
+      if (animationFrameRef.current) {
+        return // Skip this frame if already pending
+      }
       
-      console.log('Manual draw during drag:', selectedFaceIndex, 'tempBox:', tempBoxRef.current)
-      
-      // Redraw all boxes
-      detectedFaces.forEach((detection, index) => {
+      animationFrameRef.current = requestAnimationFrame(() => {
+        animationFrameRef.current = null
+        
+        // Draw directly to canvas
+        const ctx = canvas.getContext('2d')
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        
+        // Redraw all boxes
+        detectedFaces.forEach((detection, index) => {
         if (!detection || !detection.box) return
         
         const box = (index === selectedFaceIndex && tempBoxRef.current) ? tempBoxRef.current : detection.box
@@ -350,6 +355,14 @@ function App() {
         }
       })
       
+      // Update edit panel position directly in DOM
+      const editPanel = document.querySelector('[data-edit-panel]')
+      if (editPanel && selectedFaceIndex !== null) {
+        editPanel.style.top = `${panelPosRef.current.top}px`
+        editPanel.style.left = `${panelPosRef.current.left}px`
+      }
+      })
+      
       return
     }
     
@@ -379,6 +392,11 @@ function App() {
   }
 
   const handleCanvasMouseUp = () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current)
+      animationFrameRef.current = null
+    }
+    
     if (isDraggingRef.current && tempBoxRef.current) {
       // Only mark as changed if box actually moved
       const originalBox = dragOperationRef.current?.originalBox
@@ -396,10 +414,7 @@ function App() {
     isDraggingRef.current = false
     dragOperationRef.current = null
     
-    // Redraw to show final state
-    if (canvasRef.current && imageRef.current) {
-      setTimeout(() => drawFaceBoxes(detectedFaces), 0)
-    }
+    // State update will trigger useEffect to redraw
   }
 
   const handleSaveLabel = () => {
@@ -586,15 +601,12 @@ function App() {
         ctx.fillStyle = '#000000'
         ctx.fillText(labelText, labelX, labelY)
       }
-      
-      console.log('Drew box:', box)
     })
   }
 
   // Update canvas when image loads or detections change
   useEffect(() => {
     if (detectedFaces.length > 0 && imageRef.current && canvasRef.current && !isDraggingRef.current) {
-      console.log('useEffect: redrawing boxes')
       drawFaceBoxes(detectedFaces)
     }
   }, [detectedFaces, faceData, selectedFaceIndex, tempDragBox])
@@ -684,11 +696,12 @@ function App() {
                 
                 {/* Edit Panel - Floating next to selected face */}
                 {selectedFaceIndex !== null && isEditMode && (
-                  <div 
+                  <div
+                    data-edit-panel
                     className="absolute bg-gray-700 border border-gray-600 rounded-lg p-4 space-y-3 shadow-2xl"
                     style={{
-                      top: `${isDraggingRef.current ? panelPosRef.current.top : panelPosition.top}px`,
-                      left: `${isDraggingRef.current ? panelPosRef.current.left : panelPosition.left}px`,
+                      top: `${panelPosition.top}px`,
+                      left: `${panelPosition.left}px`,
                       zIndex: 20,
                       minWidth: '280px'
                     }}
