@@ -969,14 +969,15 @@ function App() {
                       <button
                         onClick={handleDetectFaces}
                         disabled={isDetecting || !modelsLoaded}
-                        className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="cursor-pointer inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ width: 186 }}
                       >
                         {isDetecting ? "Detecting..." : "Auto Detect Faces"}
                       </button>
                       {detectedFaces.length > 0 && (
                         <button
                           onClick={handleClearBoxes}
-                          className="px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors"
+                          className="cursor-pointer px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors"
                         >
                           Delete All
                         </button>
