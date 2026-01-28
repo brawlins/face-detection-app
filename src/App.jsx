@@ -10,7 +10,7 @@ function App() {
   const [isDetecting, setIsDetecting] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [selectedFaceIndex, setSelectedFaceIndex] = useState(null)
-  const [faceData, setFaceData] = useState({}) // Stores { index: { label: string, box: {...} } }
+  const [faceData, setFaceData] = useState({}) // Stores { index: { label: string, box: {...}, isManual: boolean } }
   const [labelInput, setLabelInput] = useState('')
   const [panelPosition, setPanelPosition] = useState({ top: 0, left: 0 })
   const [cursorStyle, setCursorStyle] = useState('default')
@@ -241,6 +241,46 @@ function App() {
         return
       }
     }
+    
+    // If no box was clicked, create a new manual box centered on the click
+    const defaultBoxSize = 100 // pixels in original image coordinates
+    const clickX = x / scaleX
+    const clickY = y / scaleY
+    
+    const newBox = {
+      x: clickX - defaultBoxSize / 2,
+      y: clickY - defaultBoxSize / 2,
+      width: defaultBoxSize,
+      height: defaultBoxSize
+    }
+    
+    // Add the new box to detectedFaces
+    const newFace = {
+      detection: null,
+      box: newBox,
+      score: null,
+      isManual: true
+    }
+    
+    const newFaces = [...detectedFaces, newFace]
+    setDetectedFaces(newFaces)
+    
+    // Select the new box
+    const newIndex = newFaces.length - 1
+    setSelectedFaceIndex(newIndex)
+    setLabelInput('')
+    updatePanelPosition(newBox, scaleX, scaleY)
+    
+    // Mark as manual in faceData
+    const newFaceData = {
+      ...faceData,
+      [newIndex]: {
+        label: '',
+        box: newBox,
+        isManual: true
+      }
+    }
+    setFaceData(newFaceData)
   }
 
   const handleCanvasMouseMove = (e) => {
@@ -340,8 +380,17 @@ function App() {
         const scaledWidth = box.width * scaleX
         const scaledHeight = box.height * scaleY
         
-        // Draw box
-        ctx.strokeStyle = isLabeled ? '#fbbf24' : '#22c55e'
+        // Draw box with color based on state
+        const isManual = faceData[index]?.isManual || false
+        let boxColor
+        if (isLabeled) {
+          boxColor = '#fbbf24' // yellow for labeled (both manual and auto)
+        } else if (isManual) {
+          boxColor = '#ef4444' // red for manual unlabeled
+        } else {
+          boxColor = '#22c55e' // green for auto-detected unlabeled
+        }
+        ctx.strokeStyle = boxColor
         ctx.lineWidth = isSelected ? 4 : 3
         ctx.strokeRect(scaledX, scaledY, scaledWidth, scaledHeight)
         
@@ -459,6 +508,7 @@ function App() {
     
     const selectedFace = detectedFaces[selectedFaceIndex]
     const finalBox = tempDragBox || selectedFace.box
+    const isManual = selectedFace.isManual || faceData[selectedFaceIndex]?.isManual || false
     
     // Update detectedFaces if box was modified
     if (tempDragBox) {
@@ -467,7 +517,8 @@ function App() {
       newFaces[selectedFaceIndex] = {
         detection: currentDetection.detection,
         box: tempDragBox,
-        score: currentDetection.score
+        score: currentDetection.score,
+        isManual: isManual
       }
       setDetectedFaces(newFaces)
     }
@@ -476,7 +527,8 @@ function App() {
       ...faceData, 
       [selectedFaceIndex]: {
         label: labelInput,
-        box: finalBox
+        box: finalBox,
+        isManual: isManual
       }
     }
     setFaceData(newFaceData)
@@ -521,15 +573,38 @@ function App() {
     setIsDetecting(true)
     try {
       console.log('Starting face detection with SSD MobileNet...')
+      
+      // Preserve existing manual boxes
+      const manualBoxes = detectedFaces.filter((face, index) => 
+        face.isManual || faceData[index]?.isManual
+      )
+      
+      // Get new auto-detected faces
       const detections = await faceapi.detectAllFaces(
         imageRef.current,
         new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 })
       )
       console.log('Detections found:', detections.length, detections)
-      setDetectedFaces(detections)
+      
+      // Combine manual boxes with new auto-detected faces
+      const combinedFaces = [...manualBoxes, ...detections]
+      
+      // Update faceData to preserve manual box data with correct indices
+      const newFaceData = {}
+      manualBoxes.forEach((face, index) => {
+        // Find the original index of this manual box
+        const originalIndex = detectedFaces.findIndex(f => f === face)
+        if (originalIndex !== -1 && faceData[originalIndex]) {
+          newFaceData[index] = faceData[originalIndex]
+        }
+      })
+      
+      setDetectedFaces(combinedFaces)
+      setFaceData(newFaceData)
+      localStorage.setItem('faceData', JSON.stringify(newFaceData))
       
       if (detections.length > 0) {
-        drawFaceBoxes(detections)
+        drawFaceBoxes(combinedFaces)
       } else {
         console.log('No faces detected - try adjusting the image or using a clearer photo')
       }
@@ -622,7 +697,16 @@ function App() {
       const scaledHeight = box.height * scaleY
       
       // Scale the box coordinates to match displayed size
-      ctx.strokeStyle = isLabeled ? '#fbbf24' : '#22c55e' // gold for labeled, green for unlabeled
+      const isManual = faceData[index]?.isManual || false
+      let boxColor
+      if (isLabeled) {
+        boxColor = '#fbbf24' // yellow for labeled (both manual and auto)
+      } else if (isManual) {
+        boxColor = '#ef4444' // red for manual unlabeled
+      } else {
+        boxColor = '#22c55e' // green for auto-detected unlabeled
+      }
+      ctx.strokeStyle = boxColor
       ctx.lineWidth = isSelected ? 4 : 3
       ctx.strokeRect(scaledX, scaledY, scaledWidth, scaledHeight)
       
