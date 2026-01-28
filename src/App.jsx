@@ -746,18 +746,22 @@ function App() {
     <div className="min-h-screen w-full bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 py-12 px-4">
       <div className="max-w-7xl w-full mx-auto">
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-white mb-2">Face Detection App</h1>
-          <p className="text-gray-300">Upload an image to detect and label faces</p>
+          <h1 className="text-4xl font-bold text-white mb-2">
+            Face Detection App
+          </h1>
+          <p className="text-gray-300">
+            Upload an image to detect and label faces
+          </p>
         </div>
 
         <div className="bg-gray-800 rounded-lg shadow-2xl p-8 border border-gray-700">
           {!uploadedImage ? (
             <div className="space-y-4">
-              <div 
+              <div
                 className={`border-2 border-dashed rounded-lg p-12 text-center transition-colors ${
-                  isDragging 
-                    ? 'border-indigo-500 bg-indigo-500/10' 
-                    : 'border-gray-600 hover:border-indigo-400'
+                  isDragging
+                    ? "border-indigo-500 bg-indigo-500/10"
+                    : "border-gray-600 hover:border-indigo-400"
                 }`}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
@@ -793,7 +797,9 @@ function App() {
                     />
                   </label>
                 </div>
-                <p className="mt-2 text-sm text-gray-400">PNG, JPG, GIF up to 10MB</p>
+                <p className="mt-2 text-sm text-gray-400">
+                  PNG, JPG, GIF up to 10MB
+                </p>
               </div>
             </div>
           ) : (
@@ -810,118 +816,144 @@ function App() {
                       className="w-full h-auto rounded-lg shadow-md block"
                       onLoad={() => {
                         if (canvasRef.current && imageRef.current) {
-                          const { width, height } = imageRef.current.getBoundingClientRect()
-                          canvasRef.current.width = width
-                          canvasRef.current.height = height
-                          canvasRef.current.style.width = `${width}px`
-                          canvasRef.current.style.height = `${height}px`
+                          const { width, height } =
+                            imageRef.current.getBoundingClientRect();
+                          canvasRef.current.width = width;
+                          canvasRef.current.height = height;
+                          canvasRef.current.style.width = `${width}px`;
+                          canvasRef.current.style.height = `${height}px`;
                         }
                       }}
                     />
-                <canvas
-                  ref={canvasRef}
-                  className="absolute top-0 left-0 rounded-lg"
-                  style={{ zIndex: 10, cursor: isEditMode ? cursorStyle : 'default' }}
-                  onMouseDown={handleCanvasMouseDown}
-                  onMouseMove={isEditMode ? handleCanvasMouseMove : handleCanvasHover}
-                  onMouseUp={handleCanvasMouseUp}
-                  onMouseLeave={(e) => {
-                    if (isEditMode) {
-                      handleCanvasMouseUp()
-                    } else {
-                      setHoveredFaceIndex(null)
-                    }
-                  }}
-                />
-                
-                {/* Edit Panel - Floating next to selected face */}
-                {selectedFaceIndex !== null && isEditMode && (
-                  <div
-                    data-edit-panel
-                    className="absolute bg-gray-700 border border-gray-600 rounded-lg p-4 space-y-3 shadow-2xl"
-                    style={{
-                      top: `${panelPosition.top}px`,
-                      left: `${panelPosition.left}px`,
-                      zIndex: 20,
-                      minWidth: '280px'
-                    }}
-                  >
-                    <h3 className="text-white font-semibold text-lg">
-                      Edit Face Label
-                      {hasUnsavedChanges && <span className="text-yellow-400 text-sm ml-2">*</span>}
-                    </h3>
-                    <div className="space-y-2">
-                      <label className="text-gray-300 text-sm block">Person Name</label>
-                      <input
-                        type="text"
-                        value={labelInput}
-                        onChange={(e) => setLabelInput(e.target.value)}
-                        placeholder="Enter name..."
-                        className="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-md text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        onKeyPress={(e) => e.key === 'Enter' && handleSaveLabel()}
-                        autoFocus
-                      />
-                    </div>
-                    {hasUnsavedChanges && (
-                      <p className="text-yellow-400 text-xs">Box position/size modified - click Save to keep changes</p>
-                    )}
-                    <div className="flex gap-2">
-                      <button
-                        onClick={handleSaveLabel}
-                        className="flex-1 px-3 py-2 bg-green-600 text-white rounded-md hover:bg-green-500 transition-colors font-medium text-sm"
-                      >
-                        Save
-                      </button>
-                      <button
-                        onClick={handleDeleteBox}
-                        className="flex-1 px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors font-medium text-sm"
-                      >
-                        Delete
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedFaceIndex(null)
-                          setLabelInput('')
-                          setTempDragBox(null)
-                          setHasUnsavedChanges(false)
+                    <canvas
+                      ref={canvasRef}
+                      className="absolute top-0 left-0 rounded-lg"
+                      style={{
+                        zIndex: 10,
+                        cursor: isEditMode ? cursorStyle : "default",
+                      }}
+                      onMouseDown={handleCanvasMouseDown}
+                      onMouseMove={
+                        isEditMode ? handleCanvasMouseMove : handleCanvasHover
+                      }
+                      onMouseUp={handleCanvasMouseUp}
+                      onMouseLeave={(e) => {
+                        if (isEditMode) {
+                          handleCanvasMouseUp();
+                        } else {
+                          setHoveredFaceIndex(null);
+                        }
+                      }}
+                    />
+
+                    {/* Edit Panel - Floating next to selected face */}
+                    {selectedFaceIndex !== null && isEditMode && (
+                      <div
+                        data-edit-panel
+                        className="absolute bg-gray-700 border border-gray-600 rounded-lg p-4 space-y-3 shadow-2xl"
+                        style={{
+                          top: `${panelPosition.top}px`,
+                          left: `${panelPosition.left}px`,
+                          zIndex: 20,
+                          minWidth: "280px",
                         }}
-                        className="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-500 transition-colors font-medium text-sm"
                       >
-                        Cancel
-                      </button>
-                    </div>
+                        <h3 className="text-white font-semibold text-lg">
+                          Edit Face Label
+                          {hasUnsavedChanges && (
+                            <span className="text-yellow-400 text-sm ml-2">
+                              *
+                            </span>
+                          )}
+                        </h3>
+                        <div className="space-y-2">
+                          <label className="text-gray-300 text-sm block">
+                            Person Name
+                          </label>
+                          <input
+                            type="text"
+                            value={labelInput}
+                            onChange={(e) => setLabelInput(e.target.value)}
+                            placeholder="Enter name..."
+                            className="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-md text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            onKeyPress={(e) =>
+                              e.key === "Enter" && handleSaveLabel()
+                            }
+                            autoFocus
+                          />
+                        </div>
+                        {hasUnsavedChanges && (
+                          <p className="text-yellow-400 text-xs">
+                            Box position/size modified - click Save to keep
+                            changes
+                          </p>
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            onClick={handleSaveLabel}
+                            className="flex-1 px-3 py-2 bg-green-600 text-white rounded-md hover:bg-green-500 transition-colors font-medium text-sm"
+                          >
+                            Save
+                          </button>
+                          <button
+                            onClick={handleDeleteBox}
+                            className="flex-1 px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-500 transition-colors font-medium text-sm"
+                          >
+                            Delete
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedFaceIndex(null);
+                              setLabelInput("");
+                              setTempDragBox(null);
+                              setHasUnsavedChanges(false);
+                            }}
+                            className="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-500 transition-colors font-medium text-sm"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
                 </div>
 
                 {/* Tagged People Panel */}
                 <div className="w-64 flex-shrink-0">
                   <div className="bg-gray-700 rounded-lg p-4 border border-gray-600">
-                    <h3 className="text-white font-semibold text-lg mb-4">Tagged People</h3>
-                    {Object.keys(faceData).filter(key => faceData[key]?.label).length === 0 ? (
-                      <p className="text-gray-400 text-sm italic">No tagged people yet</p>
+                    <h3 className="text-white font-semibold text-lg mb-4">
+                      Tagged People
+                    </h3>
+                    {Object.keys(faceData).filter((key) => faceData[key]?.label)
+                      .length === 0 ? (
+                      <p className="text-gray-400 text-sm italic">
+                        No tagged people yet
+                      </p>
                     ) : (
                       <ul className="space-y-2">
                         {Object.keys(faceData)
-                          .filter(key => faceData[key]?.label)
-                          .map(key => {
-                            const index = parseInt(key)
-                            const isHovered = hoveredFaceIndex === index
+                          .filter((key) => faceData[key]?.label)
+                          .map((key) => {
+                            const index = parseInt(key);
+                            const isHovered = hoveredFaceIndex === index;
                             return (
                               <li
                                 key={key}
                                 className={`px-3 py-2 rounded-md cursor-pointer transition-colors ${
-                                  isHovered 
-                                    ? 'bg-yellow-500/20 text-yellow-400' 
-                                    : 'bg-gray-600 text-white hover:bg-gray-500'
+                                  isHovered
+                                    ? "bg-yellow-500/20 text-yellow-400"
+                                    : "bg-gray-600 text-white hover:bg-gray-500"
                                 }`}
-                                onMouseEnter={() => !isEditMode && setHoveredFaceIndex(index)}
-                                onMouseLeave={() => !isEditMode && setHoveredFaceIndex(null)}
+                                onMouseEnter={() =>
+                                  !isEditMode && setHoveredFaceIndex(index)
+                                }
+                                onMouseLeave={() =>
+                                  !isEditMode && setHoveredFaceIndex(null)
+                                }
                               >
                                 {faceData[key].label}
                               </li>
-                            )
+                            );
                           })}
                       </ul>
                     )}
@@ -939,7 +971,7 @@ function App() {
                         disabled={isDetecting || !modelsLoaded}
                         className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {isDetecting ? 'Detecting...' : 'Auto Detect Faces'}
+                        {isDetecting ? "Detecting..." : "Auto Detect Faces"}
                       </button>
                       {detectedFaces.length > 0 && (
                         <button
@@ -954,7 +986,7 @@ function App() {
                   {!isEditMode && (
                     <button
                       onClick={handleClearImage}
-                      className="px-6 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-600 transition-colors border border-gray-600"
+                      className="cursor-pointer inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-gray-800 transition-colors"
                     >
                       Upload Different Image
                     </button>
@@ -965,27 +997,21 @@ function App() {
                 <div className="inline-flex rounded-lg border border-gray-700 overflow-hidden shadow-lg">
                   <button
                     onClick={() => setIsEditMode(false)}
-                    className={`px-6 py-2 text-sm font-medium transition-colors ${
-                      !isEditMode 
-                        ? 'text-white' 
-                        : 'text-gray-400 hover:text-gray-300'
+                    className={`cursor-pointer px-6 py-3 text-base text-white font-medium transition-colors ${
+                      !isEditMode
+                        ? "bg-green-600"
+                        : "bg-gray-900 hover:bg-gray-700"
                     }`}
-                    style={{
-                      backgroundColor: !isEditMode ? 'rgb(55, 65, 81)' : 'rgba(17, 24, 39, 0.9)'
-                    }}
                   >
                     View
                   </button>
                   <button
                     onClick={() => setIsEditMode(true)}
-                    className={`px-6 py-2 text-sm font-medium transition-colors ${
-                      isEditMode 
-                        ? 'text-white' 
-                        : 'text-gray-400 hover:text-gray-300'
+                    className={`cursor-pointer px-6 py-3 text-base text-white font-medium transition-colors ${
+                      isEditMode
+                        ? "bg-green-600"
+                        : "bg-gray-900 hover:bg-gray-700"
                     }`}
-                    style={{
-                      backgroundColor: isEditMode ? 'rgb(34, 197, 94)' : 'rgba(17, 24, 39, 0.9)'
-                    }}
                   >
                     Edit
                   </button>
@@ -996,7 +1022,7 @@ function App() {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 export default App
