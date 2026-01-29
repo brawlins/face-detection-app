@@ -5,6 +5,8 @@ This is a small web application that lets you label faces in an image, similar t
 - Vibe coding an app with an AI agent
 - Using [face-api.js](https://github.com/justadudewhohacks/face-api.js/) to detect faces
 
+NOTE: This is merely an experiment to try out face detection and is not meant to be production-ready. 
+
 ## Features
 
 - Upload an image
