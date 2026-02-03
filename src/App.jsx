@@ -243,7 +243,7 @@ function App() {
     }
     
     // If no box was clicked, create a new manual box centered on the click
-    const defaultBoxSize = 100 // pixels in original image coordinates
+    const defaultBoxSize = 150 // pixels in original image coordinates
     const clickX = x / scaleX
     const clickY = y / scaleY
     
